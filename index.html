@@ -342,6 +342,18 @@ function atsLine(name, side, neutral){
   const split = neutral ? `Neutral ${r(x.nAtsW,x.nAtsL,x.nAtsP)}` : side==="home" ? `Home ${r(x.hAtsW,x.hAtsL,x.hAtsP)}` : `Away ${r(x.aAtsW,x.aAtsL,x.aAtsP)}`;
   return `${r(x.atsW,x.atsL,x.atsP)} · ${split}`;
 }
+// "+8.6 (#27 of 365)": average net rating of D1 opponents played, from the sheet's Teams R:S
+function sosLine(name){
+  if (!S.sosMap || S.sosMapSrc !== S.teams) {
+    S.sosMap = {}; S.sosMapSrc = S.teams;
+    const rows = (S.teams||[]).slice(1).filter(r => r && r[1]);
+    S.sosN = rows.filter(r => num(r[17]) != null).length;
+    rows.forEach(r => { S.sosMap[r[1]] = {v:num(r[17]), rank:num(r[18])}; });
+  }
+  const x = S.sosMap[name];
+  if (!x || x.v == null) return "—";
+  return `${esc(minus((x.v>0?"+":"")+f1(x.v)))} (#${x.rank} of ${S.sosN})`;
+}
 function buildRecords(){
   const m = {};
   (S.records||[]).slice(1).forEach(r => {
@@ -502,6 +514,8 @@ function card(r, ci){
         <span>Tempo (away / home)</span><b>${f1(num(r[C.aT]))} / ${f1(num(r[C.hT]))}</b>
         <span>${esc(r[C.away])} ATS</span><b>${atsLine(r[C.away], "away", r[C.neutral]==="Y")}</b>
         <span>${esc(r[C.home])} ATS</span><b>${atsLine(r[C.home], "home", r[C.neutral]==="Y")}</b>
+        <span>${esc(r[C.away])} schedule strength</span><b>${sosLine(r[C.away])}</b>
+        <span>${esc(r[C.home])} schedule strength</span><b>${sosLine(r[C.home])}</b>
         ${openSp!=null&&sp!=null?`<span>Model vs opening spread</span><b>${esc(minus((sp-openSp>0?"+":"")+(sp-openSp).toFixed(1)))} pts</b>`:""}
         ${mk!=null&&sp!=null?`<span>Model vs current spread</span><b>${esc(minus((sp-mk>0?"+":"")+(sp-mk).toFixed(1)))} pts</b>`:""}
         ${r[C.move]?`<span>Line move since open</span><b>${esc(r[C.move]==="Toward"?"Toward the model":r[C.move]==="Away"?"Away from the model":"No move")}</b>`:""}
@@ -513,7 +527,7 @@ function card(r, ci){
 
 function renderTeams(){
   const ci = confInfo();
-  const rows = (S.teams||[]).slice(1).filter(r=>r && r[1]).map(r => ({rank:num(r[11]), team:r[1], conf:r[2], confName:r[12]||r[2], net:num(r[10]), o:num(r[8]), d:num(r[9]), t:num(r[5]), tr:num(r[0])}));
+  const rows = (S.teams||[]).slice(1).filter(r=>r && r[1]).map(r => ({rank:num(r[11]), team:r[1], conf:r[2], confName:r[12]||r[2], net:num(r[10]), o:num(r[8]), d:num(r[9]), t:num(r[5]), tr:num(r[0]), sos:num(r[17]), sosRank:num(r[18])}));
   let list = rows.filter(x => (ui.teamConf==="all" || x.conf===ui.teamConf) && (!ui.teamQ || x.team.toLowerCase().includes(ui.teamQ.toLowerCase())));
   const k=ui.teamSort.k, dir=ui.teamSort.dir;
   list.sort((a,b) => { const va=a[k], vb=b[k]; if (typeof va==="string") return dir*va.localeCompare(vb); return dir*((va??-1e9)-(vb??-1e9)); });
@@ -527,10 +541,10 @@ function renderTeams(){
       <span class="muted">${list.length} of ${rows.length} teams</span>
     </div>
     <div class="tablewrap"><table>
-      <thead><tr>${th("rank","Model rank")}${th("team","Team","l")}${th("conf","Conf","l")}${th("net","Net rating")}${th("o","Adj. offense")}${th("d","Adj. defense")}${th("t","Tempo")}${th("tr","Torvik rank")}</tr></thead>
-      <tbody>${list.map(x => `<tr><td>${x.rank??""}</td><td class="l team">${esc(x.team)}</td><td class="l"><span class="conf ${tierClass(x.conf,ci)}" title="${esc(x.confName)}">${esc(x.conf)}</span></td><td>${esc(minus((x.net>0?"+":"")+f1(x.net)))}</td><td>${f1(x.o)}</td><td>${f1(x.d)}</td><td>${f1(x.t)}</td><td>${x.tr??""}</td></tr>`).join("")}</tbody>
+      <thead><tr>${th("rank","Model rank")}${th("team","Team","l")}${th("conf","Conf","l")}${th("net","Net rating")}${th("o","Adj. offense")}${th("d","Adj. defense")}${th("t","Tempo")}${th("sos","SOS")}${th("tr","Torvik rank")}</tr></thead>
+      <tbody>${list.map(x => `<tr><td>${x.rank??""}</td><td class="l team">${esc(x.team)}</td><td class="l"><span class="conf ${tierClass(x.conf,ci)}" title="${esc(x.confName)}">${esc(x.conf)}</span></td><td>${esc(minus((x.net>0?"+":"")+f1(x.net)))}</td><td>${f1(x.o)}</td><td>${f1(x.d)}</td><td>${f1(x.t)}</td><td>${x.sos==null?"":`${esc(minus((x.sos>0?"+":"")+f1(x.sos)))} <span class="muted">#${x.sosRank}</span>`}</td><td>${x.tr??""}</td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="note">Model ratings are Torvik's preseason adjusted efficiencies (points per 100 possessions) pulled partway toward each team's conference average. Net rating is offense minus defense; lower defense is better.</p>`;
+    <p class="note">Model ratings are Torvik's preseason adjusted efficiencies (points per 100 possessions) pulled partway toward each team's conference average. Net rating is offense minus defense; lower defense is better. SOS (strength of schedule) is the average net rating of the Division I opponents a team has played so far; #1 is the toughest schedule. The ratings already account for opponents, so SOS is shown for context and doesn't change the picks.</p>`;
   $("#tq").addEventListener("input", e => { ui.teamQ=e.target.value; const p=e.target.selectionStart; renderTeams(); const q=$("#tq"); q.focus(); try{q.setSelectionRange(p,p);}catch(_){} });
   $("#tconf").addEventListener("change", e => { ui.teamConf=e.target.value; renderTeams(); });
   document.querySelectorAll("th[data-k]").forEach(h => h.addEventListener("click", () => { const kk=h.dataset.k; if(ui.teamSort.k===kk) ui.teamSort.dir*=-1; else ui.teamSort={k:kk, dir:(kk==="team"||kk==="conf"||kk==="rank"||kk==="tr"||kk==="d")?1:-1}; renderTeams(); }));
@@ -574,7 +588,7 @@ function renderAccuracy(){
 /* ---------- Data (GitHub version: reads the Google Sheet directly) ---------- */
 // The sheet must be shared as "Anyone with the link: Viewer" for this to load.
 const GVIZ = (sheet, range) => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(sheet)}&range=${range}`;
-const SOURCES = { preds: ["Predictions","A1:BA3000"], teams: ["Teams","A1:M400"], confs: ["Conferences","A1:I40"], records: ["Records","A1:Y400"] };
+const SOURCES = { preds: ["Predictions","A1:BA3000"], teams: ["Teams","A1:T400"], confs: ["Conferences","A1:I40"], records: ["Records","A1:Y400"] };
 
 function parseCSV(text){
   const rows=[]; let row=[], f="", q=false;
